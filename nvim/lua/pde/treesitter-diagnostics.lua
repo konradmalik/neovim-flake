@@ -30,9 +30,24 @@ end
 ---@class pde.treesitter-diagnostics
 local M = {}
 
----Clear existing diagnostics from this namespace
+---Clear existing diagnostics from this namespace.
+---A no-op when there are none, so calling it from DiagnosticChanged can't loop.
 ---@param bufnr integer
-function M.clear(bufnr) vim.diagnostic.reset(namespace, bufnr) end
+function M.clear(bufnr)
+    if #vim.diagnostic.get(bufnr, { namespace = namespace }) == 0 then return end
+    vim.diagnostic.reset(namespace, bufnr)
+end
+
+---Tells if any LSP client has published diagnostics for the buffer,
+---assuming they cover syntax errors better than treesitter can.
+---@param bufnr integer
+---@return boolean
+function M.lsp_has_diagnostics(bufnr)
+    return vim.iter(vim.diagnostic.get(bufnr)):any(
+        ---@param d vim.Diagnostic
+        function(d) return vim.startswith(vim.diagnostic.get_namespace(d.namespace).name, "nvim.lsp.") end
+    )
+end
 
 ---Performs analysis and sets diagnostics if any
 ---@param bufnr integer
