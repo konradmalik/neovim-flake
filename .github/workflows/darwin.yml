@@ -6,7 +6,7 @@ on:
 
 name: darwin
 jobs:
-  flake-check:
+  check-and-build:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v7
@@ -14,41 +14,13 @@ jobs:
         with:
           extra-conf: |
             accept-flake-config = true
+      - if: ${{ !github.event.pull_request.head.repo.fork }}
+        uses: cachix/cachix-action@v17
+        with:
+          name: "konradmalik"
+          authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
+      # checks of the runner's own system only
       - name: Flake check
         run: nix flake check
-
-  build-shell:
-    runs-on: macos-26
-    needs:
-      - flake-check
-    steps:
-      - uses: actions/checkout@v7
-      - uses: DeterminateSystems/nix-installer-action@v23
-        with:
-          extra-conf: |
-            accept-flake-config = true
-      - if: ${{ !github.event.pull_request.head.repo.fork }}
-        uses: cachix/cachix-action@v17
-        with:
-          name: "konradmalik"
-          authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
-      - name: Shell build
-        run: nix build .#devShells.aarch64-darwin.default
-
-  build-package:
-    runs-on: macos-26
-    needs:
-      - build-shell
-    steps:
-      - uses: actions/checkout@v7
-      - uses: DeterminateSystems/nix-installer-action@v23
-        with:
-          extra-conf: |
-            accept-flake-config = true
-      - if: ${{ !github.event.pull_request.head.repo.fork }}
-        uses: cachix/cachix-action@v17
-        with:
-          name: "konradmalik"
-          authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
-      - name: Flake build default package for aarch64-darwin
-        run: nix build .#packages.aarch64-darwin.default
+      - name: Build package and devshell
+        run: nix build .#default .#devShells.aarch64-darwin.default

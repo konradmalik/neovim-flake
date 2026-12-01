@@ -6,38 +6,7 @@ on:
 
 name: linux
 jobs:
-  flake-check:
-    runs-on: ubuntu-26.04
-    steps:
-      - uses: actions/checkout@v7
-      - uses: wimpysworld/nothing-but-nix@v12
-      - uses: DeterminateSystems/nix-installer-action@v23
-        with:
-          extra-conf: |
-            accept-flake-config = true
-      - name: Flake check
-        run: nix flake check
-
-  build-shell:
-    runs-on: ubuntu-26.04
-    needs:
-      - flake-check
-    steps:
-      - uses: actions/checkout@v7
-      - uses: wimpysworld/nothing-but-nix@v12
-      - uses: DeterminateSystems/nix-installer-action@v23
-        with:
-          extra-conf: |
-            accept-flake-config = true
-      - if: ${{ !github.event.pull_request.head.repo.fork }}
-        uses: cachix/cachix-action@v17
-        with:
-          name: "konradmalik"
-          authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
-      - name: Shell build
-        run: nix build .#devShells.x86_64-linux.default
-
-  build-package:
+  check-and-build:
     strategy:
       fail-fast: false
       matrix:
@@ -45,8 +14,6 @@ jobs:
           - { os: ubuntu-26.04, system: x86_64-linux }
           - { os: ubuntu-26.04-arm, system: aarch64-linux }
     runs-on: ${{ matrix.platform.os }}
-    needs:
-      - build-shell
     steps:
       - uses: actions/checkout@v7
       - uses: wimpysworld/nothing-but-nix@v12
@@ -54,12 +21,13 @@ jobs:
         with:
           extra-conf: |
             accept-flake-config = true
-            system-features = aarch64-linux arm-linux
-            extra-platforms = aarch64-linux arm-linux
       - if: ${{ !github.event.pull_request.head.repo.fork }}
         uses: cachix/cachix-action@v17
         with:
           name: "konradmalik"
           authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
-      - name: Flake build default package for ${{ matrix.platform }}
-        run: nix build .#packages.${{ matrix.platform.system }}.default
+      # checks of the runner's own system only
+      - name: Flake check
+        run: nix flake check
+      - name: Build package and devshell
+        run: nix build .#default .#devShells.${{ matrix.platform.system }}.default
