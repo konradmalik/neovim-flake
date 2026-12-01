@@ -20,7 +20,7 @@ let
     else
       str;
 
-  buildVim =
+  buildPlugin =
     {
       # null means check all detected modules
       nvimRequireCheck ? null,
@@ -30,87 +30,76 @@ let
       dependencies ? [ ],
       # general packages
       runtimeDeps ? [ ],
-      # attrs (or a function) passed to overrideAttrs on the built derivation
-      overrideAttrs ? { },
-    }:
-    input:
-    (vimUtils.buildVimPlugin {
-      inherit
-        dependencies
-        nvimRequireCheck
-        nvimSkipModules
-        runtimeDeps
-        vimCommandCheck
-        ;
-      src = inputs.${input};
-      version = inputs.${input}.shortRev;
-      pname = makePname input;
-    }).overrideAttrs
-      overrideAttrs;
-
-  buildNeovim =
-    {
-      # null means check all detected modules
-      nvimRequireCheck ? null,
-      nvimSkipModules ? null,
-      # other plugins
-      dependencies ? [ ],
-      # general packages
-      runtimeDeps ? [ ],
       # luarocks dependencies declared in the plugin's rockspec; given the lua
       # package set, return the list of packages to satisfy them.
-      luaDeps ? (_: [ ]),
+      # Setting it builds the plugin with luarocks, else as a plain vim plugin.
+      luaDeps ? null,
       # attrs (or a function) passed to overrideAttrs on the built derivation
       overrideAttrs ? { },
     }:
     input:
     let
-      lua = nvim.lua;
       pname = makePname input;
       src = inputs.${input};
-      version = inputs.${input}.shortRev;
+      version = src.shortRev;
 
-      # rockspecs are named e.g. plenary.nvim-scm-1.rockspec, not matching our
-      # git-rev version, so locate the bundled rockspec explicitly and derive
-      # the luarocks version (e.g. scm-1) from its filename.
-      rockspecFilename =
-        let
-          rockspecs = builtins.filter (lib.strings.hasSuffix ".rockspec") (
-            builtins.attrNames (builtins.readDir src)
-          );
-        in
-        if rockspecs == [ ] then
-          throw "buildNeovim: no .rockspec found in source of '${pname}'; use buildVim for plugins without a rockspec"
-        else
-          builtins.head rockspecs;
-      rockspecVersion = lib.removeSuffix ".rockspec" (lib.removePrefix "${pname}-" rockspecFilename);
-
-      luaAttr = lua.pkgs.buildLuarocksPackage {
+      shared = {
         inherit
-          src
-          version
-          pname
-          rockspecFilename
-          rockspecVersion
+          dependencies
+          nvimRequireCheck
+          nvimSkipModules
+          runtimeDeps
           ;
-        propagatedBuildInputs = luaDeps lua.pkgs;
-      };
+      }
+      # buildNeovimPlugin puts every attr into the derivation, a null one included
+      // lib.optionalAttrs (vimCommandCheck != null) { inherit vimCommandCheck; };
+
+      buildWithLuarocks =
+        let
+          lua = nvim.lua;
+          # rockspecs are named e.g. plenary.nvim-scm-1.rockspec, not matching our
+          # git-rev version, so locate the bundled rockspec explicitly and derive
+          # the luarocks version (e.g. scm-1) from its filename.
+          rockspecFilename =
+            let
+              rockspecs = builtins.filter (lib.strings.hasSuffix ".rockspec") (
+                builtins.attrNames (builtins.readDir src)
+              );
+            in
+            if rockspecs == [ ] then
+              throw "buildPlugin: no .rockspec found in source of '${pname}'; drop luaDeps for plugins without a rockspec"
+            else
+              builtins.head rockspecs;
+          rockspecVersion = lib.removeSuffix ".rockspec" (lib.removePrefix "${pname}-" rockspecFilename);
+        in
+        neovimUtils.buildNeovimPlugin (
+          shared
+          // {
+            luaAttr = lua.pkgs.buildLuarocksPackage {
+              inherit
+                src
+                version
+                pname
+                rockspecFilename
+                rockspecVersion
+                ;
+              propagatedBuildInputs = luaDeps lua.pkgs;
+            };
+          }
+        );
+
+      drv =
+        if luaDeps == null then
+          vimUtils.buildVimPlugin (shared // { inherit src version pname; })
+        else
+          buildWithLuarocks;
     in
-    (neovimUtils.buildNeovimPlugin {
-      inherit
-        luaAttr
-        dependencies
-        nvimRequireCheck
-        nvimSkipModules
-        runtimeDeps
-        ;
-    }).overrideAttrs
-      overrideAttrs;
+    drv.overrideAttrs overrideAttrs;
 
   inferInputs = lib.mapAttrs (name: mk: mk name);
 
   libs = inferInputs {
-    plenary-nvim = buildNeovim {
+    plenary-nvim = buildPlugin {
       luaDeps = luapkgs: [ luapkgs.luassert ];
     };
   };
@@ -125,21 +114,21 @@ let
     }
     # packaged here
     // (inferInputs {
-      SchemaStore-nvim = buildVim { };
-      friendly-snippets = buildVim { };
-      gitsigns-nvim = buildVim {
+      SchemaStore-nvim = buildPlugin { };
+      friendly-snippets = buildPlugin { };
+      gitsigns-nvim = buildPlugin {
         runtimeDeps = [ pkgs.git ];
       };
-      mini-icons = buildVim { };
-      nvim-lspconfig = buildVim { };
-      nvim-treesitter-context = buildVim { };
-      oil-nvim = buildVim { };
-      telescope-fzf-native-nvim = buildVim {
+      mini-icons = buildPlugin { };
+      nvim-lspconfig = buildPlugin { };
+      nvim-treesitter-context = buildPlugin { };
+      oil-nvim = buildPlugin { };
+      telescope-fzf-native-nvim = buildPlugin {
         overrideAttrs = {
           buildPhase = "make";
         };
       };
-      telescope-nvim = buildVim {
+      telescope-nvim = buildPlugin {
         dependencies = [
           libs.plenary-nvim
         ];
@@ -148,12 +137,12 @@ let
           ripgrep
         ];
       };
-      telescope-ui-select-nvim = buildVim { };
-      vim-fugitive = buildVim {
+      telescope-ui-select-nvim = buildPlugin { };
+      vim-fugitive = buildPlugin {
         vimCommandCheck = "G";
         runtimeDeps = [ pkgs.git ];
       };
-      which-key-nvim = buildVim {
+      which-key-nvim = buildPlugin {
         nvimSkipModules = [
           "which-key.docs"
         ];
