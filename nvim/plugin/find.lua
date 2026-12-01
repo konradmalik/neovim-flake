@@ -1,5 +1,3 @@
-vim.o.wildmode = "noselect:lastused,full"
-
 local cmd = { "fd", "--type", "file", "--hidden", "--exclude", ".git" }
 
 ---@type string[]? files for the current cmdline, completion asks on every keypress
