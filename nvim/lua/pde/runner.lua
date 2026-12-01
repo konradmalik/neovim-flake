@@ -46,6 +46,8 @@ end
 
 ---@type vim.SystemObj?
 local system_object
+---@type table? identity of the latest run, output of older runs is dropped
+local current_run
 
 ---Runs a given command and saves it's output in the provided buffer.
 ---The buffer contents will be entirely replaced.
@@ -86,6 +88,20 @@ local function run(cmd, opts)
         "",
     })
 
+    local this_run = {}
+    current_run = this_run
+
+    ---Appends lines to the buffer, unless a newer run has taken it over in the meantime.
+    ---@param lines string[]
+    local function append(lines)
+        vim.schedule(function()
+            if current_run ~= this_run then return end
+            vim.api.nvim_buf_set_lines(bufnr, -1, -1, false, lines)
+            local winid = get_or_create_window(bufnr)
+            if winid and not is_active_win(winid) then scroll_to_bottom(winid) end
+        end)
+    end
+
     ---Appends a stream to the buffer line by line. A chunk can hold several lines
     ---and end mid-line, so the unfinished tail waits for the next chunk.
     ---@return fun(err: string?, data: string?)
@@ -96,24 +112,14 @@ local function run(cmd, opts)
             -- data is nil at the end of the stream, then the tail is a line of its own
             partial = data and table.remove(lines) or ""
             if not data and lines[#lines] == "" then table.remove(lines) end
-            if #lines == 0 then return end
-
-            vim.schedule(function()
-                vim.api.nvim_buf_set_lines(bufnr, -1, -1, false, lines)
-                local winid = get_or_create_window(bufnr)
-                if winid and not is_active_win(winid) then scroll_to_bottom(winid) end
-            end)
+            if #lines > 0 then append(lines) end
         end
     end
 
     ---@param data vim.SystemCompleted
     local on_exit = function(data)
-        vim.schedule(function()
-            vim.api.nvim_buf_set_lines(bufnr, -1, -1, false, { "Exit code: " .. data.code })
-            local winid = get_or_create_window(bufnr)
-            if winid and not is_active_win(winid) then scroll_to_bottom(winid) end
-        end)
-        system_object = nil
+        append({ "Exit code: " .. data.code })
+        if current_run == this_run then system_object = nil end
     end
 
     system_object = vim.system(cmd, {
