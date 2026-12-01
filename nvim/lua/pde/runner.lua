@@ -32,13 +32,9 @@ local runner_bufnr
 ---@return integer
 local function get_or_create_buffer()
     if not runner_bufnr or not vim.api.nvim_buf_is_valid(runner_bufnr) then
+        -- raises on failure, never returns 0 from lua
         runner_bufnr = vim.api.nvim_create_buf(false, true)
-        if runner_bufnr == 0 then
-            vim.notify("cannot create runner buffer", vim.log.levels.ERROR)
-            runner_bufnr = -1
-        end
         vim.treesitter.start(runner_bufnr, "markdown")
-        return runner_bufnr
     end
 
     return runner_bufnr
@@ -67,10 +63,12 @@ local function run(cmd, opts)
 
     if not bufnr then
         bufnr = get_or_create_buffer()
-    elseif bufnr and not vim.api.nvim_buf_is_valid(bufnr) then
+    elseif not vim.api.nvim_buf_is_valid(bufnr) then
         vim.notify("invalid bufnr: " .. bufnr, vim.log.levels.ERROR)
+        return
     end
     get_or_create_window(bufnr)
+    cwd = cwd or vim.fn.getcwd()
 
     if type(cmd) == "string" then cmd = { "sh", "-c", cmd } end
     local cmd_str = table.concat(cmd, " ")
@@ -88,12 +86,20 @@ local function run(cmd, opts)
         "",
     })
 
-    ---@param data string
-    local on_data = function(_, data)
-        if data then
-            data = data:gsub("\n+", "")
+    ---Appends a stream to the buffer line by line. A chunk can hold several lines
+    ---and end mid-line, so the unfinished tail waits for the next chunk.
+    ---@return fun(err: string?, data: string?)
+    local function line_writer()
+        local partial = ""
+        return function(_, data)
+            local lines = vim.split(partial .. (data or ""), "\n", { plain = true })
+            -- data is nil at the end of the stream, then the tail is a line of its own
+            partial = data and table.remove(lines) or ""
+            if not data and lines[#lines] == "" then table.remove(lines) end
+            if #lines == 0 then return end
+
             vim.schedule(function()
-                vim.api.nvim_buf_set_lines(bufnr, -1, -1, false, { data })
+                vim.api.nvim_buf_set_lines(bufnr, -1, -1, false, lines)
                 local winid = get_or_create_window(bufnr)
                 if winid and not is_active_win(winid) then scroll_to_bottom(winid) end
             end)
@@ -113,8 +119,8 @@ local function run(cmd, opts)
     system_object = vim.system(cmd, {
         cwd = cwd,
         text = true,
-        stdout = on_data,
-        stderr = on_data,
+        stdout = line_writer(),
+        stderr = line_writer(),
     }, on_exit)
 end
 
