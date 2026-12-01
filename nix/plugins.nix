@@ -43,16 +43,16 @@ let
       src = inputs.${input};
       version = src.shortRev;
 
-      shared = {
+      # unset options stay out, the builders put every attr into the derivation
+      shared = lib.filterAttrs (_: v: v != null) {
         inherit
           dependencies
           nvimRequireCheck
           nvimSkipModules
           runtimeDeps
+          vimCommandCheck
           ;
-      }
-      # buildNeovimPlugin puts every attr into the derivation, a null one included
-      // lib.optionalAttrs (vimCommandCheck != null) { inherit vimCommandCheck; };
+      };
 
       buildWithLuarocks =
         let
