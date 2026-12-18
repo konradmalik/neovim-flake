@@ -1,4 +1,10 @@
 { pkgs }:
+let
+  # FIXME: drop once nixpkgs fixes the dotnet 10.0.115 bootstrap on aarch64-linux
+  roslyn-ls =
+    (builtins.getFlake "github:nixos/nixpkgs/9215894a320ddc5c43b6bae70a5aee66b7fe061a")
+    .legacyPackages.${pkgs.stdenvNoCC.hostPlatform.system}.roslyn-ls;
+in
 with pkgs;
 [
   # formatters
