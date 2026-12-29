@@ -110,7 +110,7 @@
   };
 
   nixConfig = {
-    extra-trusted-substituters = [
+    extra-substituters = [
       "https://nix-community.cachix.org"
       "https://konradmalik.cachix.org"
     ];
