@@ -17,7 +17,13 @@ local function copy_location(kind)
     if kind == "file" then
         text = relpath
     elseif kind == "line" then
-        text = string.format("%s:%d", relpath, line)
+        -- the same line twice outside of visual mode
+        local first, last = vim.fn.line("v"), line
+        if first > last then
+            first, last = last, first
+        end
+        text = string.format("%s:%d", relpath, first)
+        if last > first then text = text .. "-" .. last end
     -- 'pos' (default)
     else
         text = string.format("%s:%d:%d", relpath, line, col)
@@ -35,8 +41,8 @@ vim.keymap.set("n", "<leader>cf", function() copy_location("file") end, {
     desc = "[c]opy [f]ilepath to clipboard",
 })
 
-vim.keymap.set("n", "<leader>cl", function() copy_location("line") end, {
-    desc = "[c]opy filepath:[l]ine to clipboard",
+vim.keymap.set({ "n", "x" }, "<leader>cl", function() copy_location("line") end, {
+    desc = "[c]opy filepath:[l]ine(s) to clipboard",
 })
 
 vim.keymap.set("n", "<leader>cp", function() copy_location("pos") end, {
