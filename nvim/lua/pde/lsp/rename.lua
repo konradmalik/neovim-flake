@@ -7,43 +7,16 @@ local M = {}
 ---@param path string
 local function realpath(path) return vim.fs.normalize(vim.uv.fs_realpath(path) or path) end
 
--- Prompt for the new filename,
--- do the rename, and trigger LSP handlers
----@param opts? {file?: string, on_rename?: fun(new:string, old:string)}
-function M.rename_file(opts)
-    opts = opts or {}
-    local buf = vim.api.nvim_get_current_buf()
-    if opts.file then buf = vim.fn.bufadd(opts.file) end
-    local old = assert(realpath(vim.api.nvim_buf_get_name(buf)))
-    local root = assert(realpath(vim.uv.cwd() or "."))
-
-    if old:find(root, 1, true) ~= 1 then root = vim.fn.fnamemodify(old, ":p:h") end
-
-    local extra = old:sub(#root + 2)
-
-    vim.ui.input({
-        prompt = "New File Name: ",
-        default = extra,
-        completion = "file",
-    }, function(new)
-        if not new or new == "" or new == extra then return end
-        new = vim.fs.normalize(vim.fs.joinpath(root, new))
-        vim.fn.mkdir(vim.fs.dirname(new), "p")
-        M.on_rename_file(old, new, function()
-            vim.fn.rename(old, new)
-            if not opts.on_rename then vim.cmd.edit(new) end
-            vim.api.nvim_buf_delete(buf, { force = true })
-            vim.fn.delete(old)
-            if opts.on_rename then opts.on_rename(new, old) end
-        end)
-    end)
-end
-
---- Lets LSP clients know that a file has been renamed
+--- Renames the file and lets LSP clients know about it
 ---@param from string
 ---@param to string
----@param rename? fun()
-function M.on_rename_file(from, to, rename)
+local function rename(from, to)
+    -- checked before any client edits other files for a rename that won't happen
+    if vim.uv.fs_stat(to) then
+        vim.notify(to .. " already exists", vim.log.levels.ERROR)
+        return
+    end
+
     local changes = {
         files = {
             {
@@ -63,13 +36,37 @@ function M.on_rename_file(from, to, rename)
         end
     end
 
-    if rename then rename() end
+    -- also moves the buffer and the undofile, writing unsaved changes to the new file
+    local ok, err = pcall(vim.lsp.util.rename, from, to)
+    if not ok then vim.notify("rename failed: " .. err, vim.log.levels.ERROR) end
+    -- some failures are only notified about, not raised
+    if not vim.uv.fs_stat(to) then return end
 
     for _, client in ipairs(clients) do
         if client:supports_method("workspace/didRenameFiles") then
             client:notify("workspace/didRenameFiles", changes)
         end
     end
+end
+
+-- Prompt for the new filename,
+-- do the rename, and trigger LSP handlers
+function M.rename_file()
+    local old = realpath(vim.api.nvim_buf_get_name(0))
+    local root = realpath(vim.uv.cwd() or ".")
+
+    if old:find(root, 1, true) ~= 1 then root = vim.fs.dirname(old) end
+
+    local extra = old:sub(#root + 2)
+
+    vim.ui.input({
+        prompt = "New File Name: ",
+        default = extra,
+        completion = "file",
+    }, function(new)
+        if not new or new == "" or new == extra then return end
+        rename(old, vim.fs.normalize(vim.fs.joinpath(root, new)))
+    end)
 end
 
 return M
