@@ -31,7 +31,6 @@ local features = {
     ["textDocument/completion"] = require("pde.lsp.capabilities.textDocument_completion"),
     ["textDocument/foldingRange"] = folding,
 
-    ["textDocument/codeLens"] = map("grl", vim.lsp.codelens.run, "CodeLens run"),
     ["textDocument/declaration"] = map("grd", vim.lsp.buf.declaration, "Go To Declaration"),
     ["textDocument/definition"] = map("<c-]>", telescope("lsp_definitions"), "Go To Definition"),
     ["textDocument/documentSymbol"] = map("gO", telescope("lsp_document_symbols"), "Document Symbols"),
