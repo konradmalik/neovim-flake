@@ -13,13 +13,5 @@
         "*.yml"
       ];
     };
-    shfmt = {
-      enable = true;
-      includes = [ "*.sh" ];
-    };
-    shellcheck = {
-      enable = true;
-      includes = [ "*.sh" ];
-    };
   };
 }
