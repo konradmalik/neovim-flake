@@ -21,8 +21,8 @@ $ nix fmt
 $ nix flake check
 ```
 
-`nix fmt` formats everything through treefmt (`treefmt.nix`). `nix flake check` covers formatting, shellcheck,
-luacheck, typecheck via lua-language-server, and the tests (busted using nvim as an interpreter). In the devshell,
+`nix fmt` formats everything through treefmt (`treefmt.nix`). `nix flake check` covers formatting, luacheck,
+typecheck via lua-language-server, and the tests (busted using nvim as an interpreter). In the devshell,
 `busted` runs the tests directly.
 
 ## Assumptions
