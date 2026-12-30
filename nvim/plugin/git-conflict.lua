@@ -20,7 +20,7 @@ vim.api.nvim_create_autocmd("User", {
     group = vim.api.nvim_create_augroup("OnGitConflict", { clear = true }),
     pattern = "GitConflict",
     callback = function(args)
-        local buf = args.buf
+        local buf = args.data.buf
         for _, choice in ipairs(choices) do
             local function choose() require("git-conflict.commands")[choice.fn](buf) end
             local opts = opts_with_desc(choice.desc)
