@@ -61,7 +61,8 @@ function M.diagnose(bufnr)
 
     local diagnostics = {}
     parser:parse(false, function(_, trees)
-        if not trees then return end
+        -- a slow parse finishes later, the buffer may be gone by then
+        if not trees or not vim.api.nvim_buf_is_valid(bufnr) then return end
 
         parser:for_each_tree(function(tree, ltree)
             -- only process trees containing errors
@@ -97,8 +98,8 @@ function M.diagnose(bufnr)
                 end
             end
         end)
+        vim.diagnostic.set(namespace, bufnr, diagnostics)
     end)
-    vim.diagnostic.set(namespace, bufnr, diagnostics)
 end
 
 return M
