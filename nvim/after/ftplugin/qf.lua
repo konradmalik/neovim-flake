@@ -5,25 +5,31 @@ local is_locationlist = function()
     return info["loclist"] == 1 and info["quickfix"] == 1
 end
 
-local del_item = function()
-    local items
-    if is_locationlist() then
-        items = vim.fn.getloclist(0)
-    else
-        items = vim.fn.getqflist()
-    end
-    if #items == 0 then return end
+-- the current line, or all selected ones in visual mode
+local del_items = function()
+    local loclist = is_locationlist()
+    local what = { items = 0, title = 0 }
+    local list = loclist and vim.fn.getloclist(0, what) or vim.fn.getqflist(what)
+    if #list.items == 0 then return end
 
-    local line = vim.fn.line(".")
-    table.remove(items, line)
-    if is_locationlist() then
-        vim.fn.setloclist(0, items)
+    local first, last = vim.fn.line("v"), vim.fn.line(".")
+    if first > last then
+        first, last = last, first
+    end
+    if vim.fn.mode() ~= "n" then vim.cmd("normal! \27") end
+
+    for _ = first, last do
+        table.remove(list.items, first)
+    end
+    -- a new list rather than a replaced one, so that `u` brings the entries back
+    local new = { items = list.items, title = list.title }
+    if loclist then
+        vim.fn.setloclist(0, {}, " ", new)
     else
-        vim.fn.setqflist(items)
+        vim.fn.setqflist({}, " ", new)
     end
 
-    local new_line = line < #items and line or math.max(line - 1, 1)
-    vim.api.nvim_win_set_cursor(0, { new_line, 0 })
+    vim.api.nvim_win_set_cursor(0, { math.max(math.min(first, #list.items), 1), 0 })
 end
 
 local older_list = function()
@@ -43,8 +49,8 @@ local newer_list = function()
 end
 
 local function opts_with_desc(desc) return { silent = true, buffer = true, desc = desc } end
-vim.keymap.set("n", "dd", del_item, opts_with_desc("Remove entry from the list"))
-vim.keymap.set("v", "d", del_item, opts_with_desc("Remove entry from the list"))
+vim.keymap.set("n", "dd", del_items, opts_with_desc("Remove entry from the list"))
+vim.keymap.set("x", "d", del_items, opts_with_desc("Remove selected entries from the list"))
 vim.keymap.set("n", "u", older_list, opts_with_desc("Go to older list"))
 vim.keymap.set("n", "<C-r>", newer_list, opts_with_desc("Go to newer list"))
 
