@@ -52,6 +52,13 @@ vim.lsp.linked_editing_range.enable(true)
 vim.lsp.on_type_formatting.enable(true)
 vim.lsp.semantic_tokens.enable(true)
 
+-- falls back to what neovim maps <Tab> to by default
+vim.keymap.set("i", "<Tab>", function()
+    if vim.lsp.inline_completion.get() then return "" end
+    if vim.snippet.active({ direction = 1 }) then return "<Cmd>lua vim.snippet.jump(1)<CR>" end
+    return "<Tab>"
+end, { expr = true, desc = "Accept inline completion, else jump in snippet, else <Tab>" })
+
 ---@param cmd string
 ---@param name string
 ---@param mod pde.lsp.Toggle
